@@ -1,0 +1,293 @@
+
+# FINAL DC | TESTES DO DATA WAREHOUSE
+# Regras de qualidade para os modelos dimensionais.
+
+version: 2
+
+models:
+
+  # ==========================================
+  # 1. DIMENSAO DE PRODUTOS
+  # ==========================================
+
+  - name: dim_produto
+    description: "Dimensao de produtos com uma linha por SKU."
+
+    columns:
+      - name: sku
+        description: "Identificador unico do produto."
+        data_tests:
+          - not_null
+          - unique
+
+      - name: categoria
+        description: "Categoria comercial do produto."
+        data_tests:
+          - not_null
+
+      - name: preco_tabela
+        description: "Preco de tabela do produto."
+        data_tests:
+          - not_null
+
+  # ==========================================
+  # 2. DIMENSAO DE VENDEDORES
+  # ==========================================
+
+  - name: dim_vendedor
+    description: "Dimensao com uma linha por vendedor."
+
+    columns:
+      - name: vendedor
+        description: "Identificador do vendedor."
+        data_tests:
+          - not_null
+          - unique
+
+  # ==========================================
+  # 3. DIMENSAO DE FORMAS DE PAGAMENTO
+  # ==========================================
+
+  - name: dim_forma_pagamento
+    description: "Dimensao com uma linha por forma de pagamento."
+
+    columns:
+      - name: forma_pagamento
+        description: "Identificador da forma de pagamento."
+        data_tests:
+          - not_null
+          - unique
+
+  # ==========================================
+  # 4. DIMENSAO DE DATAS
+  # ==========================================
+
+  - name: dim_data
+    description: "Calendario de 2024 a 2026, com uma linha por dia."
+
+    columns:
+      - name: data_key
+        description: "Chave numerica no formato AAAAMMDD."
+        data_tests:
+          - not_null
+          - unique
+
+      - name: data
+        description: "Data completa do calendario."
+        data_tests:
+          - not_null
+          - unique
+
+      - name: ano
+        description: "Ano da data."
+        data_tests:
+          - not_null
+
+      - name: mes
+        description: "Mes da data."
+        data_tests:
+          - not_null
+
+      - name: inicio_mes
+        description: "Primeiro dia do mes."
+        data_tests:
+          - not_null
+
+
+  # ==========================================
+  # 5. FATO DE VENDAS
+  # ==========================================
+
+  - name: fato_vendas
+    description: "Tabela fato com uma linha por item vendido."
+
+    columns:
+      - name: id_venda
+        description: "Identificador da venda."
+        data_tests:
+          - not_null
+
+      - name: data_key
+        description: "Chave da dimensão de datas."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_data')
+                field: data_key
+
+      - name: sku
+        description: "Chave da dimensão de produtos."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_produto')
+                field: sku
+
+      - name: vendedor
+        description: "Chave da dimensão de vendedores."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_vendedor')
+                field: vendedor
+
+      - name: forma_pagamento
+        description: "Chave da dimensão de pagamento."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_forma_pagamento')
+                field: forma_pagamento
+
+      - name: id_lote
+        description: "Identificador do lote de origem."
+        data_tests:
+          - not_null
+
+      - name: quantidade
+        description: "Quantidade de peças vendidas."
+        data_tests:
+          - not_null
+
+      - name: valor_liquido
+        description: "Valor líquido da linha de venda."
+        data_tests:
+          - not_null
+
+
+  # ==========================================
+  # 6. FATO DE METAS
+  # ==========================================
+
+  - name: fato_metas
+    description: "Metas mensais de faturamento por vendedor."
+
+    columns:
+      - name: data_key
+        description: "Chave do primeiro dia do mes."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_data')
+                field: data_key
+
+      - name: mes_referencia
+        description: "Mes de referencia da meta."
+        data_tests:
+          - not_null
+
+      - name: vendedor
+        description: "Vendedor responsavel pela meta."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_vendedor')
+                field: vendedor
+
+      - name: meta_faturamento
+        description: "Valor planejado para o mes."
+        data_tests:
+          - not_null
+
+
+  # ==========================================
+  # 7. DESEMPENHO MENSAL DOS VENDEDORES
+  # ==========================================
+
+  - name: mart_desempenho_vendedores
+    description: "Comparacao mensal entre metas e vendas por vendedor."
+
+    columns:
+      - name: data_key
+        description: "Chave do primeiro dia do mes."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_data')
+                field: data_key
+
+      - name: mes_referencia
+        description: "Mes da apuracao."
+        data_tests:
+          - not_null
+
+      - name: vendedor
+        description: "Vendedor avaliado."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_vendedor')
+                field: vendedor
+
+      - name: meta_faturamento
+        description: "Meta planejada para o mes."
+        data_tests:
+          - not_null
+
+      - name: faturamento_realizado
+        description: "Faturamento mensal efetivamente realizado."
+        data_tests:
+          - not_null
+
+      - name: meta_batida
+        description: "Indicador 1 para meta atingida e 0 para nao atingida."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+
+
+  # ==========================================
+  # 8. INTELIGENCIA DE ESTOQUE POR LOTE
+  # ==========================================
+
+  - name: mart_estoque_lotes
+    description: "Saldo e elegibilidade promocional por lote em 31/12/2025."
+
+    columns:
+      - name: id_lote
+        description: "Identificador unico do lote."
+        data_tests:
+          - not_null
+          - unique
+
+      - name: sku
+        description: "Produto associado ao lote."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_produto')
+                field: sku
+
+      - name: data_entrada
+        description: "Data de entrada do lote."
+        data_tests:
+          - not_null
+
+      - name: saldo_disponivel
+        description: "Quantidade de pecas disponiveis."
+        data_tests:
+          - not_null
+
+      - name: elegivel_promocao
+        description: "Indicador de elegibilidade a promocao."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+
+      - name: data_referencia
+        description: "Data do fechamento historico."
+        data_tests:
+          - not_null

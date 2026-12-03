@@ -1,0 +1,77 @@
+﻿# ========================================
+# FINAL DC - Engenharia e Analise de Dados
+# ========================================
+
+# Ambiente Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Dependencias e compilacoes
+node_modules/
+dist/
+build/
+
+# Credenciais e configuracoes privadas
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*credentials*.json
+*secret*.json
+profiles.yml
+
+# Logs e backups
+logs/
+backups/
+*.log
+*.bak
+*.bak-*
+*.bak_*
+*.backup
+*.sqlite
+*.sqlite3
+
+# Arquivos temporarios
+*.tmp
+*.temp
+*.swp
+*.swo
+Thumbs.db
+.DS_Store
+
+# Artefatos gerados pelo dbt
+dbt/**/target/
+dbt/**/logs/
+dbt/**/dbt_packages/
+
+# Configuracoes locais
+.vscode/
+
+# Componentes fora do escopo
+/automacao-telegram/
+/opencut-classic/
+/metabase-preparacao/
+
+# Arquivos de execucao experimental
+executar_carga_diaria_dbt_dev.cmd*
+notificar_telegram.ps1
+verificar_credencial_dbt.cmd
+
+# Perfil local privado do dbt
+dbt/**/profiles/.user.yml
+/hop/metadata/rdbms/postgres_final_dc.json
+/hop/metadata/rdbms/postgres_final_dc_dev.json
+/dados/originais/Final_DC_Jeans_TESTE.xlsx
+/dbt/final_dc_jeans/models/example/
+/hop/carga_raw.hpl
+/hop/carga_raw_dbt_dev.hpl
+/hop/validar_excel.hpl
+/hop/validar_excel_dbt_dev.hpl
+/hop/carga_diaria.hwf
+/hop/carga_diaria_dbt_dev.hwf
+
+README.md.backup

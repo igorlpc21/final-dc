@@ -1,0 +1,138 @@
+
+# FINAL DC | TESTES DE QUALIDADE DA CAMADA STAGING
+# Define as verificações automáticas dos modelos dbt.
+
+version: 2
+
+models:
+
+  # ==========================================
+  # 1. PRODUTOS
+  # ==========================================
+
+  - name: stg_produtos
+    description: "Produtos padronizados da loja de jeans."
+
+    columns:
+      - name: sku
+        description: "Identificador único do produto."
+        data_tests:
+          - not_null
+          - unique
+
+      - name: categoria
+        description: "Categoria comercial do produto."
+        data_tests:
+          - not_null
+
+      - name: preco_tabela
+        description: "Preço de tabela do produto."
+        data_tests:
+          - not_null
+
+  # ==========================================
+  # 2. LOTES
+  # ==========================================
+
+  - name: stg_lotes
+    description: "Lotes padronizados e vinculados aos produtos."
+
+    columns:
+      - name: id_lote
+        description: "Identificador único do lote."
+        data_tests:
+          - not_null
+          - unique
+
+      - name: sku
+        description: "Produto associado ao lote."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_produtos')
+                field: sku
+
+      - name: data_entrada
+        description: "Data de entrada do lote no estoque."
+        data_tests:
+          - not_null
+
+      - name: quantidade_entrada
+        description: "Quantidade recebida no lote."
+        data_tests:
+          - not_null
+
+  # ==========================================
+  # 3. METAS
+  # ==========================================
+
+  - name: stg_metas
+    description: "Metas mensais padronizadas dos vendedores."
+
+    columns:
+      - name: mes_referencia
+        description: "Mês de referência da meta."
+        data_tests:
+          - not_null
+
+      - name: vendedor
+        description: "Vendedor responsável pela meta."
+        data_tests:
+          - not_null
+
+      - name: meta_faturamento
+        description: "Valor da meta mensal de faturamento."
+        data_tests:
+          - not_null
+
+
+  # ==========================================
+  # 4. VENDAS
+  # ==========================================
+
+  - name: stg_vendas
+    description: "Registros de vendas padronizados."
+
+    columns:
+      - name: id_venda
+        data_tests:
+          - not_null
+
+      - name: data_venda
+        data_tests:
+          - not_null
+
+      - name: vendedor
+        data_tests:
+          - not_null
+
+      - name: forma_pagamento
+        data_tests:
+          - not_null
+
+      - name: sku
+        data_tests:
+          - not_null
+          # Confere se o produto vendido está cadastrado.
+          - relationships:
+              arguments:
+                to: ref('stg_produtos')
+                field: sku
+
+      - name: id_lote
+        data_tests:
+          - not_null
+          # Confere se o lote utilizado existe.
+          - relationships:
+              arguments:
+                to: ref('stg_lotes')
+                field: id_lote
+
+      - name: quantidade
+        data_tests:
+          - not_null
+
+      - name: valor_liquido
+        data_tests:
+          - not_null

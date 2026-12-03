@@ -1,0 +1,465 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workflow>
+  <name>carga_diaria</name>
+  <name_sync_with_filename>Y</name_sync_with_filename>
+  <created_user>-</created_user>
+  <modified_user>-</modified_user>
+  <created_date>2026/11/10 15:47:07.358</created_date>
+  <modified_date>2026/11/16 13:36:42.923</modified_date>
+  <created_hop_version>2.20.0</created_hop_version>
+  <modified_hop_version>2.20.0</modified_hop_version>
+  <parameters/>
+  <actions>
+    <action>
+      <repeat>N</repeat>
+      <schedulerType>0</schedulerType>
+      <intervalSeconds>0</intervalSeconds>
+      <intervalMinutes>60</intervalMinutes>
+      <DayOfMonth>1</DayOfMonth>
+      <weekDay>1</weekDay>
+      <minutes>0</minutes>
+      <hour>12</hour>
+      <doNotWaitOnFirstExecution>N</doNotWaitOnFirstExecution>
+      <name>Start</name>
+      <description/>
+      <type>SPECIAL</type>
+      <attributes/>
+      <xloc>416</xloc>
+      <yloc>48</yloc>
+      <parallel>N</parallel>
+      <attributes_hac/>
+    </action>
+    <action>
+      <filename>${PROJECT_HOME}/dados/originais/Final_DC_Jeans.xlsx</filename>
+      <name>File exists</name>
+      <description/>
+      <type>FILE_EXISTS</type>
+      <attributes/>
+      <xloc>416</xloc>
+      <yloc>176</yloc>
+      <parallel>N</parallel>
+      <attributes_hac/>
+    </action>
+    <action>
+      <message>ERRO: Arquivo Excel nÃ£o encontrado. Carga cancelada.</message>
+      <loglevel>Error</loglevel>
+      <name>Abort workflow</name>
+      <description/>
+      <type>ABORT</type>
+      <attributes/>
+      <xloc>576</xloc>
+      <yloc>288</yloc>
+      <parallel>N</parallel>
+      <attributes_hac/>
+    </action>
+    <action>
+      <filename>${PROJECT_HOME}/hop/carga_raw.publico.hpl</filename>
+      <params_from_previous>N</params_from_previous>
+      <exec_per_row>N</exec_per_row>
+      <clear_rows>N</clear_rows>
+      <clear_files>N</clear_files>
+      <create_parent_folder>N</create_parent_folder>
+      <set_logfile>N</set_logfile>
+      <set_append_logfile>N</set_append_logfile>
+      <logfile/>
+      <logext/>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <loglevel>Basic</loglevel>
+      <wait_until_finished>Y</wait_until_finished>
+      <wait_timeout/>
+      <parameters>
+        <pass_all_parameters>Y</pass_all_parameters>
+      </parameters>
+      <run_configuration>local</run_configuration>
+      <name>executar_carga_raw</name>
+      <type>PIPELINE</type>
+      <attributes/>
+      <xloc>160</xloc>
+      <yloc>448</yloc>
+      <parallel>N</parallel>
+      <attributes_hac/>
+    </action>
+    <action>
+      <filename>${PROJECT_HOME}/hop/validar_excel.publico.hpl</filename>
+      <params_from_previous>N</params_from_previous>
+      <exec_per_row>N</exec_per_row>
+      <clear_rows>N</clear_rows>
+      <clear_files>N</clear_files>
+      <create_parent_folder>N</create_parent_folder>
+      <set_logfile>N</set_logfile>
+      <set_append_logfile>N</set_append_logfile>
+      <logfile/>
+      <logext/>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <loglevel>Basic</loglevel>
+      <wait_until_finished>Y</wait_until_finished>
+      <wait_timeout/>
+      <parameters>
+        <pass_all_parameters>Y</pass_all_parameters>
+      </parameters>
+      <run_configuration>local</run_configuration>
+      <name>executar_validar_excel</name>
+      <type>PIPELINE</type>
+      <attributes/>
+      <xloc>272</xloc>
+      <yloc>304</yloc>
+      <parallel>N</parallel>
+      <attributes_hac/>
+    </action>
+    <action>
+      <loglevel>Error</loglevel>
+      <name>Abort workflow 2</name>
+      <description/>
+      <type>ABORT</type>
+      <attributes/>
+      <xloc>368</xloc>
+      <yloc>448</yloc>
+      <parallel>N</parallel>
+      <attributes_hac/>
+    </action>
+    <action>
+      <loglevel>Error</loglevel>
+      <name>Abort workflow 3</name>
+      <description/>
+      <type>ABORT</type>
+      <attributes/>
+      <xloc>80</xloc>
+      <yloc>608</yloc>
+      <parallel>N</parallel>
+      <attributes_hac/>
+    </action>
+    <action>
+      <sql>DO $$
+BEGIN
+    -- Impede duas execuÃ§Ãµes simultÃ¢neas desta rotina.
+    PERFORM pg_advisory_xact_lock(20261116, 1);
+
+    -- MantÃ©m as tabelas RAW estÃ¡veis durante a leitura.
+    LOCK TABLE raw.produtos, raw.lotes, raw.metas, raw.vendas
+        IN SHARE MODE;
+
+    -- Bloqueia a carga caso alguma origem esteja vazia.
+    IF NOT EXISTS (SELECT 1 FROM raw.produtos)
+       OR NOT EXISTS (SELECT 1 FROM raw.lotes)
+       OR NOT EXISTS (SELECT 1 FROM raw.metas)
+       OR NOT EXISTS (SELECT 1 FROM raw.vendas)
+    THEN
+        RAISE EXCEPTION 'Carga DW cancelada: tabela RAW vazia.';
+    END IF;
+
+    -- 1. Amplia o calendÃ¡rio conforme as datas da origem.
+    WITH datas_origem AS (
+        SELECT data_venda AS data FROM raw.vendas
+        UNION ALL
+        SELECT data_entrada FROM raw.lotes
+        UNION ALL
+        SELECT inicio_promocao FROM raw.lotes
+        UNION ALL
+        SELECT mes_referencia FROM raw.metas
+    ),
+    limites AS (
+        SELECT
+            DATE_TRUNC('year', MIN(data))::DATE AS inicio,
+            (
+                DATE_TRUNC('year', MAX(data))
+                + INTERVAL '1 year' - INTERVAL '1 day'
+            )::DATE AS fim
+        FROM datas_origem
+        WHERE data IS NOT NULL
+    ),
+    calendario AS (
+        SELECT inicio + s.numero AS data
+        FROM limites
+        CROSS JOIN LATERAL
+            GENERATE_SERIES(0, fim - inicio) AS s(numero)
+    )
+    INSERT INTO dw.dim_data (
+        data_key, data, ano, mes, nome_mes,
+        trimestre, dia, dia_semana,
+        nome_dia_semana, fim_de_semana
+    )
+    SELECT
+        TO_CHAR(data, 'YYYYMMDD')::INTEGER,
+        data,
+        EXTRACT(YEAR FROM data)::SMALLINT,
+        EXTRACT(MONTH FROM data)::SMALLINT,
+        (ARRAY[
+            'Janeiro', 'Fevereiro', 'MarÃ§o', 'Abril',
+            'Maio', 'Junho', 'Julho', 'Agosto',
+            'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+        ])[EXTRACT(MONTH FROM data)::INTEGER],
+        EXTRACT(QUARTER FROM data)::SMALLINT,
+        EXTRACT(DAY FROM data)::SMALLINT,
+        EXTRACT(ISODOW FROM data)::SMALLINT,
+        (ARRAY[
+            'Segunda-feira', 'TerÃ§a-feira', 'Quarta-feira',
+            'Quinta-feira', 'Sexta-feira', 'SÃ¡bado', 'Domingo'
+        ])[EXTRACT(ISODOW FROM data)::INTEGER],
+        EXTRACT(ISODOW FROM data) IN (6, 7)
+    FROM calendario
+    ON CONFLICT (data_key) DO NOTHING;
+
+    -- 2. Atualiza produtos preservando suas chaves.
+    INSERT INTO dw.dim_produto (
+        sku, referencia, categoria, modelo, lavagem, tamanho
+    )
+    SELECT sku, referencia, categoria, modelo, lavagem, tamanho
+    FROM raw.produtos
+    ON CONFLICT (sku) DO UPDATE
+    SET
+        referencia = EXCLUDED.referencia,
+        categoria  = EXCLUDED.categoria,
+        modelo     = EXCLUDED.modelo,
+        lavagem    = EXCLUDED.lavagem,
+        tamanho    = EXCLUDED.tamanho;
+
+    -- 3. Inclui vendedores e formas de pagamento novos.
+    INSERT INTO dw.dim_vendedor (nome_vendedor)
+    SELECT vendedor FROM raw.vendas
+    UNION
+    SELECT vendedor FROM raw.metas
+    ON CONFLICT (nome_vendedor) DO NOTHING;
+
+    INSERT INTO dw.dim_forma_pagamento (forma_pagamento)
+    SELECT DISTINCT forma_pagamento FROM raw.vendas
+    ON CONFLICT (forma_pagamento) DO NOTHING;
+
+    -- 4. Atualiza os lotes preservando suas chaves.
+    INSERT INTO dw.dim_lote (
+        id_lote, origem, data_entrada, inicio_promocao
+    )
+    SELECT id_lote, origem, data_entrada, inicio_promocao
+    FROM raw.lotes
+    ON CONFLICT (id_lote) DO UPDATE
+    SET
+        origem          = EXCLUDED.origem,
+        data_entrada    = EXCLUDED.data_entrada,
+        inicio_promocao = EXCLUDED.inicio_promocao;
+
+    -- Confere os vÃ­nculos usando a origem atual.
+    IF EXISTS (
+        SELECT 1
+        FROM raw.lotes l
+        WHERE NOT EXISTS (
+            SELECT 1 FROM raw.produtos p WHERE p.sku = l.sku
+        )
+    ) OR EXISTS (
+        SELECT 1
+        FROM raw.vendas v
+        WHERE NOT EXISTS (
+            SELECT 1 FROM raw.produtos p WHERE p.sku = v.sku
+        )
+        OR NOT EXISTS (
+            SELECT 1
+            FROM raw.lotes l
+            WHERE l.id_lote = v.id_lote
+              AND l.sku = v.sku
+        )
+    ) THEN
+        RAISE EXCEPTION 'Carga DW cancelada: vÃ­nculo invÃ¡lido entre produto, lote e venda.';
+    END IF;
+
+    -- 5. Limpa somente as fatos para refletir a base completa.
+    -- NÃ£o usa CASCADE nem reinicia as chaves das dimensÃµes.
+    TRUNCATE TABLE
+        dw.fato_vendas,
+        dw.fato_entradas,
+        dw.fato_metas;
+
+    -- 6. Recarrega as entradas.
+    INSERT INTO dw.fato_entradas (
+        data_key, produto_key, lote_key, quantidade_entrada
+    )
+    SELECT
+        d.data_key, p.produto_key, l.lote_key,
+        r.quantidade_entrada
+    FROM raw.lotes r
+    JOIN dw.dim_data d ON d.data = r.data_entrada
+    JOIN dw.dim_produto p ON p.sku = r.sku
+    JOIN dw.dim_lote l ON l.id_lote = r.id_lote;
+
+    -- 7. Recarrega as metas mensais.
+    INSERT INTO dw.fato_metas (
+        mes_referencia_key, vendedor_key, meta_faturamento
+    )
+    SELECT d.data_key, v.vendedor_key, r.meta_faturamento
+    FROM raw.metas r
+    JOIN dw.dim_data d
+        ON d.data = DATE_TRUNC('month', r.mes_referencia)::DATE
+    JOIN dw.dim_vendedor v ON v.nome_vendedor = r.vendedor;
+
+    -- 8. Recarrega os itens vendidos.
+    INSERT INTO dw.fato_vendas (
+        id_venda, data_key, produto_key, lote_key,
+        vendedor_key, forma_pagamento_key,
+        quantidade, preco_tabela_unit, valor_bruto,
+        desconto_percentual, desconto_total,
+        valor_liquido, idade_lote_dias
+    )
+    SELECT
+        r.id_venda, d.data_key, p.produto_key, l.lote_key,
+        v.vendedor_key, fp.forma_pagamento_key,
+        r.quantidade, r.preco_tabela_unit,
+        r.quantidade * r.preco_tabela_unit,
+        r.desconto_percentual, r.desconto_total,
+        r.valor_liquido, r.data_venda - l.data_entrada
+    FROM raw.vendas r
+    JOIN dw.dim_data d ON d.data = r.data_venda
+    JOIN dw.dim_produto p ON p.sku = r.sku
+    JOIN dw.dim_lote l ON l.id_lote = r.id_lote
+    JOIN dw.dim_vendedor v ON v.nome_vendedor = r.vendedor
+    JOIN dw.dim_forma_pagamento fp
+        ON fp.forma_pagamento = r.forma_pagamento;
+
+    -- 9. Confere contagens e somas apÃ³s os relacionamentos.
+    IF (
+        SELECT ROW(COUNT(*), SUM(quantidade_entrada))
+        FROM raw.lotes
+    ) IS DISTINCT FROM (
+        SELECT ROW(COUNT(*), SUM(quantidade_entrada))
+        FROM dw.fato_entradas
+    ) THEN
+        RAISE EXCEPTION 'DivergÃªncia entre RAW e fato_entradas.';
+    END IF;
+
+    IF (
+        SELECT ROW(COUNT(*), SUM(meta_faturamento))
+        FROM raw.metas
+    ) IS DISTINCT FROM (
+        SELECT ROW(COUNT(*), SUM(meta_faturamento))
+        FROM dw.fato_metas
+    ) THEN
+        RAISE EXCEPTION 'DivergÃªncia entre RAW e fato_metas.';
+    END IF;
+
+    IF (
+        SELECT ROW(
+            COUNT(*), COUNT(DISTINCT id_venda), SUM(quantidade),
+            SUM(quantidade * preco_tabela_unit),
+            SUM(desconto_total), SUM(valor_liquido)
+        )
+        FROM raw.vendas
+    ) IS DISTINCT FROM (
+        SELECT ROW(
+            COUNT(*), COUNT(DISTINCT id_venda), SUM(quantidade),
+            SUM(valor_bruto), SUM(desconto_total), SUM(valor_liquido)
+        )
+        FROM dw.fato_vendas
+    ) THEN
+        RAISE EXCEPTION 'DivergÃªncia entre RAW e fato_vendas.';
+    END IF;
+
+    -- Confere a promoÃ§Ã£o dos lotes antigos.
+    IF EXISTS (
+        SELECT 1
+        FROM dw.fato_vendas
+        WHERE idade_lote_dias > 90
+          AND desconto_percentual &lt;&gt; 0.40
+    ) THEN
+        RAISE EXCEPTION 'Lote com mais de 90 dias sem desconto de 40%%.';
+    END IF;
+
+    -- Confere se algum lote vendeu mais peÃ§as do que recebeu.
+    IF EXISTS (
+        SELECT 1
+        FROM dw.fato_entradas e
+        JOIN dw.fato_vendas v ON v.lote_key = e.lote_key
+        GROUP BY e.lote_key, e.quantidade_entrada
+        HAVING SUM(v.quantidade) > e.quantidade_entrada
+    ) THEN
+        RAISE EXCEPTION 'Saldo negativo por lote.';
+    END IF;
+
+    RAISE NOTICE 'Carga DW concluÃ­da e totais conferidos.';
+END;
+$$;</sql>
+      <connection>postgres_final_dc</connection>
+      <useVariableSubstitution>N</useVariableSubstitution>
+      <sqlfromfile>N</sqlfromfile>
+      <sqlfilename/>
+      <sqlfilename_encoding/>
+      <sendOneStatement>Y</sendOneStatement>
+      <name>executar_carga_dw</name>
+      <description/>
+      <type>SQL</type>
+      <attributes/>
+      <xloc>272</xloc>
+      <yloc>608</yloc>
+      <parallel>N</parallel>
+      <attributes_hac/>
+    </action>
+    <action>
+      <loglevel>Error</loglevel>
+      <name>Abort workflow 4</name>
+      <description/>
+      <type>ABORT</type>
+      <attributes/>
+      <xloc>160</xloc>
+      <yloc>784</yloc>
+      <parallel>N</parallel>
+      <attributes_hac/>
+    </action>
+  </actions>
+  <hops>
+    <hop>
+      <from>Start</from>
+      <to>File exists</to>
+      <evaluation>Y</evaluation>
+      <unconditional>Y</unconditional>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>File exists</from>
+      <to>Abort workflow</to>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>File exists</from>
+      <to>executar_validar_excel</to>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>executar_validar_excel</from>
+      <to>executar_carga_raw</to>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>executar_validar_excel</from>
+      <to>Abort workflow 2</to>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>executar_carga_raw</from>
+      <to>Abort workflow 3</to>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>executar_carga_raw</from>
+      <to>executar_carga_dw</to>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>executar_carga_dw</from>
+      <to>Abort workflow 4</to>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+      <enabled>Y</enabled>
+    </hop>
+  </hops>
+  <notepads/>
+  <attributes/>
+</workflow>

@@ -1,0 +1,19 @@
+version: 2
+
+sources:
+  - name: raw
+    schema: raw
+    description: "Dados originais da loja de jeans."
+
+    tables:
+      - name: produtos
+        description: "Cadastro de produtos da loja."
+
+      - name: lotes
+        description: "Lotes de entrada de mercadorias."
+
+      - name: metas
+        description: "Metas mensais de faturamento dos vendedores."
+
+      - name: vendas
+        description: "Registros originais das vendas da loja de jeans."

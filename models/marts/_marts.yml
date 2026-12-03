@@ -1,0 +1,35 @@
+
+  # ==========================================
+  # DIMENSÃO DE DATAS
+  # ==========================================
+
+  - name: dim_data
+    description: "Calendário de 2024 a 2026, com uma linha por dia."
+
+    columns:
+      - name: data_key
+        description: "Chave numérica no formato AAAAMMDD."
+        data_tests:
+          - not_null
+          - unique
+
+      - name: data
+        description: "Data completa do calendário."
+        data_tests:
+          - not_null
+          - unique
+
+      - name: ano
+        description: "Ano da data."
+        data_tests:
+          - not_null
+
+      - name: mes
+        description: "Mês da data, de 1 a 12."
+        data_tests:
+          - not_null
+
+      - name: inicio_mes
+        description: "Primeiro dia do mês."
+        data_tests:
+          - not_null
